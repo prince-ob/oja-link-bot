@@ -1,0 +1,463 @@
+"""Oja Link – Telegram bot that links Lagos food traders with surplus stock to traders who have sold out.
+
+Runs on an Adaption inference stack (model, indexed price/shelf-life data, memory) and keeps live
+listings, alerts, deals and ratings in SQLite.
+"""
+import asyncio
+import base64
+import json
+import logging
+import os
+from collections import defaultdict
+from pathlib import Path
+
+from adaption import Adaption
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.constants import ChatAction
+from telegram.ext import (
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    filters,
+)
+
+import store
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("ojalink")
+
+TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
+STACK_MODEL = os.environ.get("ADAPTION_STACK", "stack/gemma-4-31b-it-1")
+client = Adaption()  # reads ADAPTION_API_KEY from the environment
+
+BASE_INSTRUCTIONS = (Path(__file__).parent / "instructions.md").read_text()
+TOOL_GUIDE = """
+
+## Your tools (use them – never invent listings, prices or results)
+- file_search: Lagos market prices, price ranges, shelf life, frozen-food safety, waste and supply-risk notes. Use it before quoting any price or shelf life.
+- post_listing: save a trader's SURPLUS or NEED listing once you have item, quantity, unit and area. Ask for their private limit (lowest for sellers, highest for buyers) and say it stays private. For frozen meat/fish, only post after the safety check passes; set rescue=true.
+- search_listings: find matching listings. Listings marked demo_listing=true are examples for this demo – say so if you show them.
+- negotiate: when a trader wants Oja Link to negotiate, pass the listing id and THEIR private limit. Report the result exactly; never reveal the other side's limit.
+- request_connection: when a trader wants to talk to the other side, send a connection request. Contacts are shared only if the other trader accepts.
+- set_restock_alert: when nothing matches, offer to alert them when the item is posted.
+- record_deal: when BOTH traders have agreed price, quantity and logistics, record it and announce the Oja Link Saved counter.
+- rate_trader, my_listings, close_listing, saved_counter: as named.
+Keep replies short – this is a phone chat. Use ₦ for naira.
+"""
+INSTRUCTIONS = BASE_INSTRUCTIONS + TOOL_GUIDE
+
+TOOLS = [
+    {"type": "file_search"},
+    {
+        "type": "function",
+        "name": "post_listing",
+        "description": "Save a trader's listing. type is 'surplus' (has stock to sell) or 'need' (sold out, wants stock).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "type": {"type": "string", "enum": ["surplus", "need"]},
+                "item": {"type": "string"},
+                "quantity": {"type": "number"},
+                "unit": {"type": "string", "description": "e.g. 50kg bags, big baskets, tubers, cartons"},
+                "area": {"type": "string", "description": "Lagos area or market"},
+                "price_ngn": {"type": "number", "description": "Public asking price per unit (surplus only)"},
+                "private_limit_ngn": {"type": "number", "description": "Seller's lowest or buyer's highest price per unit. Never shown to others."},
+                "days_in_stock": {"type": "integer"},
+                "deal_preference": {"type": "string", "enum": ["buy outright", "commission", "either"]},
+                "logistics_preference": {"type": "string", "enum": ["buyer picks up", "seller delivers", "share the cost", "not decided"]},
+                "note": {"type": "string"},
+                "rescue": {"type": "boolean", "description": "True for an urgent rescue sale (e.g. frozen stock during a power cut) that passed the safety check"},
+            },
+            "required": ["type", "item", "quantity", "unit", "area"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "search_listings",
+        "description": "Search open listings. To help a buyer, search type='surplus'; to help a seller, search type='need'.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "item": {"type": "string"},
+                "type": {"type": "string", "enum": ["surplus", "need"]},
+                "area": {"type": "string"},
+            },
+            "required": ["item", "type"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "negotiate",
+        "description": "Negotiate privately against a listing's hidden limit. If the trader is buying from a surplus listing, my_limit_ngn is their HIGHEST price; if selling to a need listing, their LOWEST.",
+        "parameters": {
+            "type": "object",
+            "properties": {"listing_id": {"type": "string"}, "my_limit_ngn": {"type": "number"}},
+            "required": ["listing_id", "my_limit_ngn"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "request_connection",
+        "description": "Ask the owner of a listing whether they want to connect with this trader. Contacts are shared only if they accept.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "listing_id": {"type": "string"},
+                "message": {"type": "string", "description": "Short note to the other trader: quantity wanted, proposed price, logistics."},
+            },
+            "required": ["listing_id", "message"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "set_restock_alert",
+        "description": "Alert this trader when a matching item is posted.",
+        "parameters": {
+            "type": "object",
+            "properties": {"item": {"type": "string"}, "area": {"type": "string"}},
+            "required": ["item"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "record_deal",
+        "description": "Record a deal both traders agreed. value_ngn is the total naira value of the food moved.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "listing_id": {"type": "string"},
+                "quantity": {"type": "number"},
+                "value_ngn": {"type": "number"},
+            },
+            "required": ["listing_id", "quantity", "value_ngn"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "rate_trader",
+        "description": "Rate the owner of a listing from 1 to 5 stars after a deal.",
+        "parameters": {
+            "type": "object",
+            "properties": {"listing_id": {"type": "string"}, "stars": {"type": "integer", "minimum": 1, "maximum": 5}},
+            "required": ["listing_id", "stars"],
+        },
+    },
+    {"type": "function", "name": "my_listings", "description": "List this trader's open listings.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"type": "function", "name": "close_listing", "description": "Close one of this trader's listings.",
+     "parameters": {"type": "object", "properties": {"listing_id": {"type": "string"}}, "required": ["listing_id"]}},
+    {"type": "function", "name": "saved_counter", "description": "Total food value saved through Oja Link deals.",
+     "parameters": {"type": "object", "properties": {}}},
+]
+
+HISTORY = defaultdict(list)  # chat_id -> list of {"role","content"} text turns
+MAX_TURNS = 16
+
+
+def who(update: Update):
+    u = update.effective_user
+    return u.full_name or (u.username or "A trader")
+
+
+def contact_line(chat_id, name, username):
+    if username:
+        return f"{name} (@{username})"
+    return f'<a href="tg://user?id={chat_id}">{name}</a>'
+
+
+def naira(v):
+    return f"₦{v:,.0f}"
+
+
+# ---------- tool implementations ----------
+async def run_tool(name, args, update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    chat_id = update.effective_chat.id
+    user = update.effective_user
+
+    if name == "post_listing":
+        lid = store.add_listing(**args, owner_chat_id=chat_id, owner_name=who(update))
+        notified = 0
+        if args["type"] == "surplus":
+            for a in store.alerts_for(args["item"]):
+                if a["chat_id"] == chat_id:
+                    continue
+                tag = "🚨 RESCUE SALE" if args.get("rescue") else "🔔 Restock alert"
+                price = f" at {naira(args['price_ngn'])} each" if args.get("price_ngn") else ""
+                try:
+                    await ctx.bot.send_message(
+                        a["chat_id"],
+                        f"{tag}: {args['quantity']:g} {args['unit']} of {args['item']} now available in "
+                        f"{args['area']}{price}. Listing {lid}. Reply here to ask Oja Link about it.",
+                    )
+                    notified += 1
+                except Exception as e:  # noqa: BLE001
+                    log.warning("alert failed: %s", e)
+        return {"listing_id": lid, "saved": True, "alerted_traders": notified}
+
+    if name == "search_listings":
+        rows = store.search(args.get("item"), args.get("type"), args.get("area"))
+        out = []
+        for r in rows:
+            p = store.public(r)
+            p["owner_rating"] = store.rating_of(r["owner_chat_id"])
+            out.append(p)
+        return {"matches": out, "count": len(out)}
+
+    if name == "negotiate":
+        row = store.get(args["listing_id"])
+        if not row:
+            return {"error": "No such listing"}
+        mine = float(args["my_limit_ngn"])
+        theirs = row["private_limit_ngn"]
+        if theirs is None:
+            theirs = row["price_ngn"]  # demo listings: asking price acts as the limit
+        if theirs is None:
+            return {"result": "no_limit", "note": "The other trader has not set a price yet. Send a connection request."}
+        if row["type"] == "surplus":
+            buyer_max, seller_min = mine, theirs
+        else:
+            buyer_max, seller_min = theirs, mine
+        if buyer_max >= seller_min:
+            mid = round(((buyer_max + seller_min) / 2) / 100) * 100
+            mid = min(max(mid, seller_min), buyer_max)
+            return {"result": "overlap", "proposed_price_ngn": mid,
+                    "note": "Propose this price per unit to both traders. Nothing is final until both say yes."}
+        return {"result": "gap", "gap_ngn": round(seller_min - buyer_max),
+                "note": "Tell the trader how far apart they are. Never reveal the other side's limit."}
+
+    if name == "request_connection":
+        row = store.get(args["listing_id"])
+        if not row:
+            return {"error": "No such listing"}
+        if row["owner_chat_id"] is None:
+            return {"sent": False, "demo_listing": True,
+                    "note": "This is a demo listing with no real trader. In live use the owner gets Accept/Decline buttons and contacts are shared only if they accept."}
+        if row["owner_chat_id"] == chat_id:
+            return {"error": "This is the trader's own listing."}
+        cid = store.add_connection(row["id"], chat_id, who(update), args["message"])
+        kb = InlineKeyboardMarkup([[
+            InlineKeyboardButton("✅ Accept", callback_data=f"conn:accept:{cid}"),
+            InlineKeyboardButton("❌ Decline", callback_data=f"conn:decline:{cid}"),
+        ]])
+        rating = store.rating_of(chat_id)
+        stars = f" ({rating['average_stars']}★ from {rating['ratings']})" if rating and rating["ratings"] else ""
+        await ctx.bot.send_message(
+            row["owner_chat_id"],
+            f"🤝 Oja Link: {who(update)}{stars} is interested in your listing {row['id']} "
+            f"({row['quantity']:g} {row['unit']} of {row['item']}).\n\n“{args['message']}”\n\n"
+            "Do you want to share contacts? Only accept if you want to talk.",
+            reply_markup=kb,
+        )
+        return {"sent": True, "note": "The other trader has been asked. Contacts are shared only if they accept."}
+
+    if name == "set_restock_alert":
+        store.add_alert(chat_id, args["item"], args.get("area"))
+        return {"alert_set": True}
+
+    if name == "record_deal":
+        row = store.get(args["listing_id"])
+        item = row["item"] if row else "food"
+        unit = row["unit"] if row else ""
+        store.record_deal(args["listing_id"], item, args["quantity"], unit, args["value_ngn"])
+        tot = store.saved_totals()
+        return {"recorded": True,
+                "this_deal": f"{args['quantity']:g} {unit} of {item}, about {naira(args['value_ngn'])}",
+                "oja_link_saved_total": f"{tot['deals']} deals, about {naira(tot['value_ngn'])} of food moved before waste"}
+
+    if name == "rate_trader":
+        row = store.get(args["listing_id"])
+        if not row or row["owner_chat_id"] is None:
+            return {"rated": False, "note": "Demo listing – no real trader to rate."}
+        if row["owner_chat_id"] == chat_id:
+            return {"rated": False, "note": "Traders cannot rate themselves."}
+        store.add_rating(row["owner_chat_id"], int(args["stars"]), chat_id)
+        return {"rated": True, "new_rating": store.rating_of(row["owner_chat_id"])}
+
+    if name == "my_listings":
+        return {"listings": [store.public(r) | {"private_limit_ngn": r["private_limit_ngn"]}
+                             for r in store.my_listings(chat_id)]}
+
+    if name == "close_listing":
+        row = store.get(args["listing_id"])
+        if not row or row["owner_chat_id"] != chat_id:
+            return {"closed": False, "note": "Only the trader who posted it can close it."}
+        store.close(row["id"])
+        return {"closed": True}
+
+    if name == "saved_counter":
+        tot = store.saved_totals()
+        return {"deals": tot["deals"], "value_ngn": tot["value_ngn"]}
+
+    return {"error": f"Unknown tool {name}"}
+
+
+# ---------- model loop ----------
+_model = {"id": STACK_MODEL}
+
+
+def _create(input_items):
+    """Call the Adaption stack. The app shows 'stack/<slug>', the docs 'stack:<slug>' – try both."""
+    try:
+        return client.responses.create(model=_model["id"], instructions=INSTRUCTIONS,
+                                       input=input_items, tools=TOOLS, max_tool_calls=8)
+    except Exception as e:  # noqa: BLE001
+        alt = _model["id"].replace("stack/", "stack:", 1) if "stack/" in _model["id"] else _model["id"].replace("stack:", "stack/", 1)
+        if alt == _model["id"] or "model" not in str(e).lower():
+            raise
+        log.warning("model id %s rejected (%s); trying %s", _model["id"], e, alt)
+        _model["id"] = alt
+        return client.responses.create(model=alt, instructions=INSTRUCTIONS,
+                                       input=input_items, tools=TOOLS, max_tool_calls=8)
+
+
+async def ask_model(update: Update, ctx: ContextTypes.DEFAULT_TYPE, user_content):
+    chat_id = update.effective_chat.id
+    turn = list(HISTORY[chat_id]) + [{"role": "user", "content": user_content}]
+    for _ in range(6):
+        resp = await asyncio.to_thread(_create, turn)
+        calls = [o for o in resp.output if getattr(o, "type", None) == "function_call"]
+        if not calls:
+            text = resp.output_text or "Sorry, I didn't catch that. Please try again."
+            break
+        turn += resp.output
+        for c in calls:
+            try:
+                args = json.loads(c.arguments or "{}")
+                result = await run_tool(c.name, args, update, ctx)
+            except Exception as e:  # noqa: BLE001
+                log.exception("tool %s failed", c.name)
+                result = {"error": str(e)}
+            turn.append({"type": "function_call_output", "call_id": c.call_id, "output": json.dumps(result)})
+    else:
+        text = "Sorry, that took too long. Please try again."
+
+    summary = user_content if isinstance(user_content, str) else "[sent a photo] " + next(
+        (p.get("text", "") for p in user_content if p.get("type") == "input_text"), "")
+    HISTORY[chat_id] += [{"role": "user", "content": summary}, {"role": "assistant", "content": text}]
+    HISTORY[chat_id] = HISTORY[chat_id][-MAX_TURNS:]
+    return text
+
+
+# ---------- Telegram handlers ----------
+WELCOME = (
+    "👋 Welcome to *Oja Link*!\n\n"
+    "I connect traders who have food that is not selling with traders who have sold out – "
+    "so food sells before it spoils and nobody makes a long trip to the market.\n\n"
+    "Just tell me, in English, Pidgin or Yoruba:\n"
+    "• *I have* … (e.g. “I get 10 bags of rice for Mile 12”)\n"
+    "• *I need* … (e.g. “I need 50 tubers of yam near Ikorodu”)\n"
+    "• *Power don cut* and your frozen stock is at risk – I'll run a rescue sale\n\n"
+    "Commands: /saved (food saved so far) · /mylistings · /help\n"
+    "🔒 Oja Link never handles money. Always inspect goods before you pay."
+)
+
+
+async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    HISTORY.pop(update.effective_chat.id, None)
+    await update.message.reply_markdown(WELCOME)
+
+
+async def saved(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    t = store.saved_totals()
+    await update.message.reply_text(
+        f"🌱 Oja Link Saved: {t['deals']} deals so far, about {naira(t['value_ngn'])} of food sold before it could waste.")
+
+
+async def mylistings(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    rows = store.my_listings(update.effective_chat.id)
+    if not rows:
+        await update.message.reply_text("You have no open listings. Tell me what you have or need!")
+        return
+    lines = [f"{r['id']}: {r['type']} – {r['quantity']:g} {r['unit']} of {r['item']} ({r['area']})" for r in rows]
+    await update.message.reply_text("Your open listings:\n" + "\n".join(lines))
+
+
+async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    await ctx.bot.send_chat_action(update.effective_chat.id, ChatAction.TYPING)
+    try:
+        reply = await ask_model(update, ctx, update.message.text)
+    except Exception:  # noqa: BLE001
+        log.exception("model call failed")
+        reply = "Sorry, Oja Link is having a network problem. Please try again in a minute."
+    await update.message.reply_text(reply)
+
+
+async def on_photo(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    await ctx.bot.send_chat_action(update.effective_chat.id, ChatAction.TYPING)
+    f = await update.message.photo[-1].get_file()
+    data = bytes(await f.download_as_bytearray())
+    b64 = base64.b64encode(data).decode()
+    caption = update.message.caption or "Here is a photo of my goods."
+    content = [
+        {"type": "input_text", "text": caption + "\n(Describe what you see and its visible condition; "
+                                                 "never claim food is safe from a photo alone.)"},
+        {"type": "input_image", "image_url": f"data:image/jpeg;base64,{b64}"},
+    ]
+    try:
+        reply = await ask_model(update, ctx, content)
+    except Exception:  # noqa: BLE001
+        log.exception("photo call failed")
+        reply = "Sorry, I couldn't read that photo. Please describe your goods in words."
+    await update.message.reply_text(reply)
+
+
+async def on_voice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🎙️ Voice notes are coming soon to Oja Link (English, Pidgin and Yoruba). "
+        "For now, please type your message – even a short one like “I get 5 bags garri for Oyingbo”.")
+
+
+async def on_connection(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    _, action, cid = q.data.split(":")
+    conn = store.get_connection(int(cid))
+    if not conn or conn["status"] != "pending":
+        await q.edit_message_text("This request has already been answered.")
+        return
+    row = store.get(conn["listing_id"])
+    owner = update.effective_user
+    if action == "decline":
+        store.set_connection(conn["id"], "declined")
+        await q.edit_message_text("You declined. Your details were not shared.")
+        await ctx.bot.send_message(conn["requester_chat_id"],
+                                   f"The trader for listing {row['id']} declined for now. I'll keep looking for you.")
+        return
+    store.set_connection(conn["id"], "accepted")
+    requester = await ctx.bot.get_chat(conn["requester_chat_id"])
+    owner_line = contact_line(owner.id, owner.full_name, owner.username)
+    req_line = contact_line(requester.id, conn["requester_name"], requester.username)
+    tips = ("\n\nAgree: price per unit, quantity, who handles transport (buyer picks up / seller delivers / share), "
+            "and a busy meeting point. Inspect goods before paying. Oja Link never handles money.")
+    await q.edit_message_text(f"✅ Connected! Contact {req_line} about listing {row['id']}.{tips}", parse_mode="HTML")
+    await ctx.bot.send_message(conn["requester_chat_id"],
+                               f"✅ The trader accepted! Contact {owner_line} about listing {row['id']} "
+                               f"({row['quantity']:g} {row['unit']} of {row['item']}).{tips}", parse_mode="HTML")
+
+
+def main():
+    store.init()
+    app = Application.builder().token(TELEGRAM_TOKEN).build()
+    app.add_handler(CommandHandler(["start", "help"], start))
+    app.add_handler(CommandHandler("saved", saved))
+    app.add_handler(CommandHandler("mylistings", mylistings))
+    app.add_handler(CallbackQueryHandler(on_connection, pattern=r"^conn:"))
+    app.add_handler(MessageHandler(filters.PHOTO, on_photo))
+    app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO, on_voice))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
+
+    public_url = os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("PUBLIC_URL")
+    if public_url:
+        port = int(os.environ.get("PORT", "8080"))
+        import hashlib
+        secret = os.environ.get("WEBHOOK_SECRET") or "oja" + hashlib.sha256(TELEGRAM_TOKEN.encode()).hexdigest()[:32]
+        app.run_webhook(listen="0.0.0.0", port=port, url_path=secret,
+                        webhook_url=f"{public_url.rstrip('/')}/{secret}", secret_token=secret)
+    else:
+        app.run_polling()
+
+
+if __name__ == "__main__":
+    main()

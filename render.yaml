@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: oja-link-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    envVars:
+      - key: TELEGRAM_TOKEN
+        sync: false
+      - key: ADAPTION_API_KEY
+        sync: false
+      - key: ADAPTION_STACK
+        value: stack/gemma-4-31b-it-1
+      - key: PYTHON_VERSION
+        value: 3.12.7
