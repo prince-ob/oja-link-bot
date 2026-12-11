@@ -1,6 +1,6 @@
 listing_id,type,item,quantity,unit,asking_price_ngn,area,days_in_stock,deal_preference,note,basis
-L001,surplus,Garri (yellow),25,paint-rubber bags (22-25 paints),25000,Ajah,21,buy outright,"Wholesale clearance, wants quick sale","Based on a public Jiji.ng Lagos ad, Dec 2026 (seller details removed)"
-L002,surplus,"Rice (Royal Premium, long grain)",30,bags,42000,Kosofe,14,either,Bulk stock available,"Based on a public Jiji.ng Lagos ad, Dec 2026 (seller details removed)"
+L001,surplus,Garri (yellow),25,bags (22-25 paint rubbers each),25000,Ajah,21,buy outright,"Wholesale clearance, wants quick sale","Based on a public Jiji.ng Lagos ad, Dec 2026 (seller details removed)"
+L002,surplus,"Rice (Royal Premium, long grain)",30,bags (size not stated by seller),42000,Kosofe,14,either,Bulk stock available,"Based on a public Jiji.ng Lagos ad, Dec 2026 (seller details removed)"
 L003,surplus,"Yam (white, tubers)",200,tubers,2500,Agege,10,either,"Fresh from farm, bulk and retail","Based on a public Jiji.ng Lagos ad, Dec 2026 (seller details removed)"
 L004,surplus,Beans (brown),8,50kg bags,120000,Ikeja,30,buy outright,Raw quality bags,"Based on a public Jiji.ng Lagos ad, Dec 2026 (seller details removed)"
 L005,surplus,"Rice (My Choice, long grain)",12,50kg bags,75000,Ajah,18,either,,"Based on a public Jiji.ng Lagos ad, Dec 2026 (seller details removed)"
@@ -14,6 +14,6 @@ N002,need,Yam (tubers),80,tubers,,Iju-Ishaga,,commission,Customers asking daily,
 N003,need,Garri (yellow),10,bags,,Lekki,,buy outright,,Sample listing for demo (invented)
 N004,need,Tomatoes,3,big baskets,,Ikeja,,buy outright,Restaurant supply,Sample listing for demo (invented)
 N005,need,Beans (brown),4,50kg bags,,Yaba,,either,,Sample listing for demo (invented)
-L011,surplus,Turkey (frozen),8,cartons,70000,Ikotun,1,buy outright,"RESCUE SALE: community transformer down since yesterday; generator fuel running out; stock still frozen",Sample listing for demo (invented)
+L011,surplus,Turkey (frozen),8,cartons,70000,Ikotun,1,buy outright,RESCUE SALE: community transformer down since yesterday; generator fuel running out; stock still frozen,Sample listing for demo (invented)
 L012,surplus,Chicken laps (frozen),5,cartons,52000,Ojodu,10,buy outright,,Sample listing for demo (invented)
 N006,need,Turkey (frozen),3,cartons,,Egbeda,,buy outright,"Restaurant with working cold room, needs this week",Sample listing for demo (invented)

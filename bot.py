@@ -5,7 +5,9 @@ listings, alerts, deals and ratings in SQLite.
 """
 import asyncio
 import base64
+import html
 import json
+import re
 import logging
 import os
 from collections import defaultdict
@@ -44,7 +46,10 @@ TOOL_GUIDE = """
 - set_restock_alert: when nothing matches, offer to alert them when the item is posted.
 - record_deal: when BOTH traders have agreed price, quantity and logistics, record it and announce the Oja Link Saved counter.
 - rate_trader, my_listings, close_listing, saved_counter: as named.
-Keep replies short – this is a phone chat. Use ₦ for naira.
+Keep replies short – this is a phone chat: under about 120 words, at most one short list. Use ₦ for naira.
+Do not include citation markers like [S1] in replies.
+Only compare a listing's price with the market range when the unit matches (e.g. both are 50kg bags). If a listing's bag size is unknown or different, say so and suggest asking the seller – never call it a bargain.
+Reply in the trader's language: English, Nigerian Pidgin or Yoruba.
 """
 INSTRUCTIONS = BASE_INSTRUCTIONS + TOOL_GUIDE
 
@@ -377,6 +382,25 @@ async def mylistings(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Your open listings:\n" + "\n".join(lines))
 
 
+def to_telegram_html(text):
+    """Turn the model's light markdown into Telegram HTML and drop citation markers."""
+    text = re.sub(r"\s*\[(?:S\d+|\d+)(?:,\s*(?:S\d+|\d+))*\]", "", text)
+    text = html.escape(text, quote=False)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<i>\1</i>", text)
+    text = re.sub(r"^#+\s*(.+)$", r"<b>\1</b>", text, flags=re.M)
+    text = re.sub(r"^\s*[-*]\s+", "• ", text, flags=re.M)
+    return text
+
+
+async def send_reply(update: Update, text):
+    try:
+        await update.message.reply_text(to_telegram_html(text), parse_mode="HTML",
+                                        disable_web_page_preview=True)
+    except Exception:  # noqa: BLE001  (malformed HTML -> plain text)
+        await update.message.reply_text(re.sub(r"\*\*|\[S\d+\]", "", text))
+
+
 async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await ctx.bot.send_chat_action(update.effective_chat.id, ChatAction.TYPING)
     try:
@@ -384,7 +408,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     except Exception:  # noqa: BLE001
         log.exception("model call failed")
         reply = "Sorry, Oja Link is having a network problem. Please try again in a minute."
-    await update.message.reply_text(reply)
+    await send_reply(update, reply)
 
 
 async def on_photo(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -403,7 +427,7 @@ async def on_photo(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     except Exception:  # noqa: BLE001
         log.exception("photo call failed")
         reply = "Sorry, I couldn't read that photo. Please describe your goods in words."
-    await update.message.reply_text(reply)
+    await send_reply(update, reply)
 
 
 async def on_voice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
