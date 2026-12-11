@@ -10,7 +10,6 @@ import json
 import re
 import logging
 import os
-from collections import defaultdict
 from pathlib import Path
 
 from adaption import Adaption
@@ -47,7 +46,7 @@ TOOL_GUIDE = """
 - record_deal: when BOTH traders have agreed price, quantity and logistics, record it and announce the Oja Link Saved counter.
 - rate_trader, my_listings, close_listing, saved_counter: as named.
 Keep replies short – this is a phone chat: under about 120 words, at most one short list. Use ₦ for naira.
-Do not include citation markers like [S1] in replies.
+Do not include citation markers like [S1] in replies. Never narrate your tool use ("let me check…") – just give the answer.
 Only compare a listing's price with the market range when the unit matches (e.g. both are 50kg bags). If a listing's bag size is unknown or different, say so and suggest asking the seller – never call it a bargain.
 Reply in the trader's language: English, Nigerian Pidgin or Yoruba.
 """
@@ -157,7 +156,6 @@ TOOLS = [
      "parameters": {"type": "object", "properties": {}}},
 ]
 
-HISTORY = defaultdict(list)  # chat_id -> list of {"role","content"} text turns
 MAX_TURNS = 16
 
 
@@ -319,7 +317,7 @@ def _create(input_items):
 
 async def ask_model(update: Update, ctx: ContextTypes.DEFAULT_TYPE, user_content):
     chat_id = update.effective_chat.id
-    turn = list(HISTORY[chat_id]) + [{"role": "user", "content": user_content}]
+    turn = store.get_history(chat_id, MAX_TURNS) + [{"role": "user", "content": user_content}]
     for _ in range(6):
         resp = await asyncio.to_thread(_create, turn)
         calls = [o for o in resp.output if getattr(o, "type", None) == "function_call"]
@@ -343,8 +341,8 @@ async def ask_model(update: Update, ctx: ContextTypes.DEFAULT_TYPE, user_content
              (user_content if isinstance(user_content, str) else "[photo]")[:200], text[:400].replace("\n", " "))
     summary = user_content if isinstance(user_content, str) else "[sent a photo] " + next(
         (p.get("text", "") for p in user_content if p.get("type") == "input_text"), "")
-    HISTORY[chat_id] += [{"role": "user", "content": summary}, {"role": "assistant", "content": text}]
-    HISTORY[chat_id] = HISTORY[chat_id][-MAX_TURNS:]
+    store.add_history(chat_id, "user", summary)
+    store.add_history(chat_id, "assistant", text)
     return text
 
 
@@ -363,7 +361,7 @@ WELCOME = (
 
 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    HISTORY.pop(update.effective_chat.id, None)
+    store.clear_history(update.effective_chat.id)
     await update.message.reply_markdown(WELCOME)
 
 

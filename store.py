@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS deals (
 CREATE TABLE IF NOT EXISTS ratings (
   chat_id INTEGER, stars INTEGER, by_chat_id INTEGER, created_at REAL
 );
+CREATE TABLE IF NOT EXISTS history (
+  chat_id INTEGER, role TEXT, content TEXT, created_at REAL
+);
 CREATE TABLE IF NOT EXISTS connections (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   listing_id TEXT, requester_chat_id INTEGER, requester_name TEXT,
@@ -220,3 +223,21 @@ def get_connection(cid):
 def set_connection(cid, status):
     with db() as con:
         con.execute("UPDATE connections SET status=? WHERE id=?", (status, cid))
+
+
+def get_history(chat_id, limit=16):
+    with db() as con:
+        rows = con.execute(
+            "SELECT role, content FROM history WHERE chat_id=? ORDER BY created_at DESC LIMIT ?",
+            (chat_id, limit)).fetchall()
+    return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+
+
+def add_history(chat_id, role, content):
+    with db() as con:
+        con.execute("INSERT INTO history VALUES (?,?,?,?)", (chat_id, role, content, time.time()))
+
+
+def clear_history(chat_id):
+    with db() as con:
+        con.execute("DELETE FROM history WHERE chat_id=?", (chat_id,))
