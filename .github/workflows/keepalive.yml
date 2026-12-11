@@ -1,0 +1,11 @@
+name: keep-oja-link-awake
+# Render's free plan sleeps after 15 minutes without traffic; a light ping keeps the bot responsive.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -s -o /dev/null -w "%{http_code}\n" https://oja-link-bot.onrender.com/ || true
