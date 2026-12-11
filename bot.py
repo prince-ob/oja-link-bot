@@ -323,6 +323,7 @@ async def ask_model(update: Update, ctx: ContextTypes.DEFAULT_TYPE, user_content
             break
         turn += resp.output
         for c in calls:
+            log.info("tool call %s %s", c.name, (c.arguments or "")[:300])
             try:
                 args = json.loads(c.arguments or "{}")
                 result = await run_tool(c.name, args, update, ctx)
@@ -333,6 +334,8 @@ async def ask_model(update: Update, ctx: ContextTypes.DEFAULT_TYPE, user_content
     else:
         text = "Sorry, that took too long. Please try again."
 
+    log.info("chat %s | user: %s | bot: %s", chat_id,
+             (user_content if isinstance(user_content, str) else "[photo]")[:200], text[:400].replace("\n", " "))
     summary = user_content if isinstance(user_content, str) else "[sent a photo] " + next(
         (p.get("text", "") for p in user_content if p.get("type") == "input_text"), "")
     HISTORY[chat_id] += [{"role": "user", "content": summary}, {"role": "assistant", "content": text}]
