@@ -354,8 +354,12 @@ async def ask_model(update: Update, ctx: ContextTypes.DEFAULT_TYPE, user_content
 
 
 # ---------- Telegram handlers ----------
-FOOTER = ("\n\nCommands: /saved · /mylistings · /language · /help\n"
-          "🔒 Oja Link never handles money. Always inspect goods before you pay.")
+CMDS = "\n\nCommands: /saved · /mylistings · /language · /help\n"
+FOOTER = {
+    "en": CMDS + "🔒 Oja Link never handles money. Always inspect goods before you pay.",
+    "pcm": CMDS + "🔒 Oja Link no dey handle money. Always check goods well before you pay.",
+    "yo": CMDS + "🔒 Ọjà Link kì í gba owó lọ́wọ́ ẹnikẹ́ni. Ẹ ṣàyẹ̀wò ọjà dáadáa kí ẹ tó sanwó.",
+}
 
 WELCOME = {
     "en": (
@@ -415,7 +419,7 @@ async def on_language(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     lang = q.data.split(":")[1]
     store.set_language(update.effective_chat.id, lang)
     await q.edit_message_text(f"✅ {LANG_NAMES[lang]}")
-    await ctx.bot.send_message(update.effective_chat.id, WELCOME[lang] + FOOTER, parse_mode="HTML")
+    await ctx.bot.send_message(update.effective_chat.id, WELCOME[lang] + FOOTER[lang], parse_mode="HTML")
 
 
 async def saved(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
