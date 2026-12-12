@@ -306,8 +306,12 @@ _model = {"id": STACK_MODEL}
 def _instructions(lang):
     if not lang:
         return INSTRUCTIONS
-    return INSTRUCTIONS + (f"\n\nThis trader chose {LANG_NAMES[lang]}. Reply in {LANG_NAMES[lang]}, unless they "
-                           "write in a different language – then follow the language they used.")
+    name = LANG_NAMES[lang]
+    return INSTRUCTIONS + (f"\n\nLANGUAGE: This trader chose {name}. Write your WHOLE reply in {name}, even if "
+                           "earlier messages or tool results are in English. Only switch if the trader's latest message "
+                           "is clearly in another language; then reply in that language. Keep numbers, prices, item "
+                           "brand names and place names as they are."
+                           + (" Use standard Yoruba with tone marks." if lang == "yo" else ""))
 
 
 def _create(input_items, lang=None):
@@ -421,6 +425,7 @@ async def on_language(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     lang = q.data.split(":")[1]
     store.set_language(update.effective_chat.id, lang)
+    store.clear_history(update.effective_chat.id)  # start fresh so old replies don't pull the language back
     await q.edit_message_text(f"✅ {LANG_NAMES[lang]}")
     await ctx.bot.send_message(update.effective_chat.id, WELCOME[lang] + FOOTER[lang], parse_mode="HTML")
 
