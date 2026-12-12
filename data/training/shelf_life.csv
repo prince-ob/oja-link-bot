@@ -1,0 +1,13 @@
+item,perishability,typical_min_days,typical_max_days,storage_note,basis
+Tomatoes,Very high,4,7,"Keep in baskets, shaded and ventilated; sell or process within days",Approximate general guidance; varies with storage and season
+Pepper (fresh),Very high,4,7,Shade and airflow; dry or blend surplus before it rots,Approximate general guidance; varies with storage and season
+Plantain,High,5,10,Ripens fast; sell green stock first,Approximate general guidance; varies with storage and season
+Sweet potatoes,Medium,14,30,"Cool, dry, dark; avoid bruising",Approximate general guidance; varies with storage and season
+Onions (dry),Medium,30,60,"Dry, airy store; remove sprouting or soft bulbs",Approximate general guidance; varies with storage and season
+Yam (tubers),Medium,60,120,"Ventilated barn or rack, off the floor; check for rot weekly",Approximate general guidance; varies with storage and season
+Maize (dry grain),Low,120,180,"Dry, sealed bags; weevil risk grows with time",Approximate general guidance; varies with storage and season
+Beans (dry),Low,120,365,Airtight storage; weevils are the main risk,Approximate general guidance; varies with storage and season
+Garri,Low,120,180,"Dry, sealed bags; keep away from moisture",Approximate general guidance; varies with storage and season
+"Rice (milled, bagged)",Very low,180,365,"Dry, off the floor; watch for moisture and pests",Approximate general guidance; varies with storage and season
+Palm oil,Very low,180,365,"Sealed containers, out of direct sun",Approximate general guidance; varies with storage and season
+Vegetable oil,Very low,180,365,"Sealed containers, out of direct sun",Approximate general guidance; varies with storage and season
