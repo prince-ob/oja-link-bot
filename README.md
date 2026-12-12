@@ -1,6 +1,6 @@
 # Oja Link 🛒
 
-**Telegram bot that links Lagos food traders who have unsold stock with traders who have sold out – so food sells before it spoils and nobody makes a costly, unsafe trip to a distant market.**
+**Traders helping traders waste less and stay stocked.** Oja Link links a trader whose goods are sitting unsold with a nearby trader who has sold out, so they can agree a sale or a selling share – cutting waste, avoiding the risky restock trip, and keeping customers supplied.
 
 Built for the [Model Citizens](https://build54.com/builds/model-citizens) hackathon (Build54 × Adaption), Food and Farming track.
 
@@ -14,6 +14,7 @@ Try it on Telegram: **[@OjaLinkNG_bot](https://t.me/OjaLinkNG_bot)**
 ## What Oja Link does
 | Feature | How |
 | --- | --- |
+| Language first | Traders pick English, Pidgin or Yoruba on /start (change anytime with /language); the bot follows whatever language they write in |
 | Match surplus ↔ need | Traders post "I have…" / "I need…" in English, Pidgin or Yoruba; the bot searches open listings, nearest and most perishable first |
 | Fair price | Searches November 2026 prices from five Lagos markets (Nairametrics survey) via the Adaption stack |
 | Quick Sale | Shelf-life data flags perishables and suggests pricing toward the low end |

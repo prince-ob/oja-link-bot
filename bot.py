@@ -300,10 +300,17 @@ async def run_tool(name, args, update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 _model = {"id": STACK_MODEL}
 
 
-def _create(input_items):
+def _instructions(lang):
+    if not lang:
+        return INSTRUCTIONS
+    return INSTRUCTIONS + (f"\n\nThis trader chose {LANG_NAMES[lang]}. Reply in {LANG_NAMES[lang]}, unless they "
+                           "write in a different language – then follow the language they used.")
+
+
+def _create(input_items, lang=None):
     """Call the Adaption stack. The app shows 'stack/<slug>', the docs 'stack:<slug>' – try both."""
     try:
-        return client.responses.create(model=_model["id"], instructions=INSTRUCTIONS,
+        return client.responses.create(model=_model["id"], instructions=_instructions(lang),
                                        input=input_items, tools=TOOLS, max_tool_calls=8)
     except Exception as e:  # noqa: BLE001
         alt = _model["id"].replace("stack/", "stack:", 1) if "stack/" in _model["id"] else _model["id"].replace("stack:", "stack/", 1)
@@ -311,7 +318,7 @@ def _create(input_items):
             raise
         log.warning("model id %s rejected (%s); trying %s", _model["id"], e, alt)
         _model["id"] = alt
-        return client.responses.create(model=alt, instructions=INSTRUCTIONS,
+        return client.responses.create(model=alt, instructions=_instructions(lang),
                                        input=input_items, tools=TOOLS, max_tool_calls=8)
 
 
@@ -319,7 +326,7 @@ async def ask_model(update: Update, ctx: ContextTypes.DEFAULT_TYPE, user_content
     chat_id = update.effective_chat.id
     turn = store.get_history(chat_id, MAX_TURNS) + [{"role": "user", "content": user_content}]
     for _ in range(6):
-        resp = await asyncio.to_thread(_create, turn)
+        resp = await asyncio.to_thread(_create, turn, store.get_language(chat_id))
         calls = [o for o in resp.output if getattr(o, "type", None) == "function_call"]
         if not calls:
             text = resp.output_text or "Sorry, I didn't catch that. Please try again."
@@ -347,22 +354,72 @@ async def ask_model(update: Update, ctx: ContextTypes.DEFAULT_TYPE, user_content
 
 
 # ---------- Telegram handlers ----------
-WELCOME = (
-    "👋 Welcome to *Oja Link*!\n\n"
-    "I connect traders who have food that is not selling with traders who have sold out – "
-    "so food sells before it spoils and nobody makes a long trip to the market.\n\n"
-    "Just tell me, in English, Pidgin or Yoruba:\n"
-    "• *I have* … (e.g. “I get 10 bags of rice for Mile 12”)\n"
-    "• *I need* … (e.g. “I need 50 tubers of yam near Ikorodu”)\n"
-    "• *Power don cut* and your frozen stock is at risk – I'll run a rescue sale\n\n"
-    "Commands: /saved (food saved so far) · /mylistings · /help\n"
-    "🔒 Oja Link never handles money. Always inspect goods before you pay."
+FOOTER = ("\n\nCommands: /saved · /mylistings · /language · /help\n"
+          "🔒 Oja Link never handles money. Always inspect goods before you pay.")
+
+WELCOME = {
+    "en": (
+        "👋 <b>Welcome to Oja Link</b> — traders helping traders waste less and stay stocked.\n\n"
+        "If goods are sitting in your store because customers have not come, or you have sold out and the "
+        "restock trip will cost you time, transport and risk on the road, I link you with a trader nearby. "
+        "You can buy the goods outright, or sell them for the owner for an agreed share. "
+        "Less waste, less waka, and your customers meet goods available.\n\n"
+        "Just tell me:\n"
+        "• <b>I have</b> … (e.g. “I get 10 bags of rice for Mile 12”)\n"
+        "• <b>I need</b> … (e.g. “I need 50 tubers of yam near Ikorodu”)\n"
+        "• <b>Power don cut</b> and your frozen stock is at risk — I’ll run a rescue sale"
+    ),
+    "pcm": (
+        "👋 <b>Welcome to Oja Link</b> — traders dey help traders make waste reduce and goods always dey.\n\n"
+        "If goods dey your store and customers never come, or you don sell finish and to go market go cost you "
+        "time, transport and risk for road, I go link you with trader wey dey near you. You fit buy the goods "
+        "finish, or sell am for the owner collect your share. Waste go reduce, waka go reduce, and your "
+        "customers go always meet goods.\n\n"
+        "Just tell me:\n"
+        "• <b>I get</b> … (e.g. “I get 10 bags of rice for Mile 12”)\n"
+        "• <b>I need</b> … (e.g. “I need 50 tubers of yam near Ikorodu”)\n"
+        "• <b>Power don cut</b> and your frozen stock dey for risk — I go run rescue sale"
+    ),
+    "yo": (
+        "👋 <b>Kaabo si Oja Link</b> — awon onisowo n ran ara won lowo lati din idanu ku ki oja si wa ni ipese.\n\n"
+        "Ti oja ba wa ni ile itaja re ti onibara ko ti wa, tabi ti o ti ta tan ti irin ajo lati ra miran yoo gba "
+        "akoko, owo irinna ati ewu loju ona, mo so o po mo onisowo ti o sunmo. E le ra oja naa patapata, tabi ki "
+        "o ta a fun olowo re fun ipin ti e gba. Idanu dinku, irin ajo dinku, awon onibara re yoo ba oja ni ipese.\n\n"
+        "So fun mi:\n"
+        "• <b>Mo ni</b> … (e.g. “Mo ni apo iresi mewa ni Mile 12”)\n"
+        "• <b>Mo nilo</b> … (e.g. “Mo nilo isu aadota ni Ikorodu”)\n"
+        "• <b>Ina ti lo</b> ti oja tutu re wa ninu ewu — ma se rescue sale"
+    ),
+}
+LANG_NAMES = {"en": "English", "pcm": "Nigerian Pidgin", "yo": "Yoruba"}
+LANG_PICKER = (
+    "👋 Welcome to Oja Link! / Kaabo si Oja Link!\n\n"
+    "Which language do you want to use?\nNa which language you wan use?\nEde wo ni e fe lo?\n\n"
+    "Tap one below — or just start typing and I’ll follow your language."
 )
+LANG_BUTTONS = InlineKeyboardMarkup([[
+    InlineKeyboardButton("English", callback_data="lang:en"),
+    InlineKeyboardButton("Pidgin", callback_data="lang:pcm"),
+    InlineKeyboardButton("Yoruba", callback_data="lang:yo"),
+]])
 
 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     store.clear_history(update.effective_chat.id)
-    await update.message.reply_markdown(WELCOME)
+    await update.message.reply_text(LANG_PICKER, reply_markup=LANG_BUTTONS)
+
+
+async def language(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("Choose your language / Yan ede re:", reply_markup=LANG_BUTTONS)
+
+
+async def on_language(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    lang = q.data.split(":")[1]
+    store.set_language(update.effective_chat.id, lang)
+    await q.edit_message_text(f"✅ {LANG_NAMES[lang]}")
+    await ctx.bot.send_message(update.effective_chat.id, WELCOME[lang] + FOOTER, parse_mode="HTML")
 
 
 async def saved(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -466,6 +523,8 @@ def main():
     store.init()
     app = Application.builder().token(TELEGRAM_TOKEN).build()
     app.add_handler(CommandHandler(["start", "help"], start))
+    app.add_handler(CommandHandler("language", language))
+    app.add_handler(CallbackQueryHandler(on_language, pattern=r"^lang:"))
     app.add_handler(CommandHandler("saved", saved))
     app.add_handler(CommandHandler("mylistings", mylistings))
     app.add_handler(CallbackQueryHandler(on_connection, pattern=r"^conn:"))

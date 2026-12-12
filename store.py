@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS deals (
 CREATE TABLE IF NOT EXISTS ratings (
   chat_id INTEGER, stars INTEGER, by_chat_id INTEGER, created_at REAL
 );
+CREATE TABLE IF NOT EXISTS prefs (
+  chat_id INTEGER PRIMARY KEY, language TEXT
+);
 CREATE TABLE IF NOT EXISTS history (
   chat_id INTEGER, role TEXT, content TEXT, created_at REAL
 );
@@ -241,3 +244,15 @@ def add_history(chat_id, role, content):
 def clear_history(chat_id):
     with db() as con:
         con.execute("DELETE FROM history WHERE chat_id=?", (chat_id,))
+
+
+def set_language(chat_id, lang):
+    with db() as con:
+        con.execute("INSERT INTO prefs (chat_id, language) VALUES (?,?) "
+                    "ON CONFLICT(chat_id) DO UPDATE SET language=excluded.language", (chat_id, lang))
+
+
+def get_language(chat_id):
+    with db() as con:
+        r = con.execute("SELECT language FROM prefs WHERE chat_id=?", (chat_id,)).fetchone()
+    return r["language"] if r else None
