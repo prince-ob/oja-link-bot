@@ -378,19 +378,19 @@ WELCOME = {
         "• <b>Power don cut</b> and your frozen stock dey for risk: I go run rescue sale"
     ),
     "yo": (
-        "👋 <b>Kaabo si Oja Link</b>: awon onisowo n ran ara won lowo.\n\n"
-        "Oja wa ni ile itaja re ti onibara ko wa? O ti ta tan, ti irin ajo si oja yoo gba akoko, owo ati ewu? "
-        "Mo so o po mo onisowo ti o sunmo. E le ra oja naa patapata, tabi ki o ta a fun olowo re fun ipin.\n\n"
-        "So fun mi:\n"
-        "• <b>Mo ni</b> … (e.g. “Mo ni apo iresi mewa ni Mile 12”)\n"
-        "• <b>Mo nilo</b> … (e.g. “Mo nilo isu aadota ni Ikorodu”)\n"
-        "• <b>Ina ti lo</b> ti oja tutu re wa ninu ewu: ma se rescue sale"
+        "👋 <b>Káàbọ̀ sí Ọjà Link</b>: àwọn oníṣòwò ń ran ara wọn lọ́wọ́.\n\n"
+        "Ọjà wà ní ilé ìtajà yín tí oníbàárà kò wá? Ẹ ti tà tán, tí ìrìn àjò sí ọjà yóò gba àkókò, owó àti ewu? "
+        "Mo so yín pọ̀ mọ́ oníṣòwò tí ó súnmọ́ yín. Ẹ lè ra ọjà náà pátápátá, tàbí kí ẹ tà á fún olówó rẹ̀ fún ìpín.\n\n"
+        "Ẹ sọ fún mi:\n"
+        "• <b>Mo ní</b> … (e.g. “Mo ní àpò ìrẹsì mẹ́wàá ní Mile 12”)\n"
+        "• <b>Mo nílò</b> … (e.g. “Mo nílò iṣu àádọ́ta ní Ikorodu”)\n"
+        "• <b>Iná ti lọ</b>, ọjà tútù yín sì wà nínú ewu: màá ṣe rescue sale"
     ),
 }
 LANG_NAMES = {"en": "English", "pcm": "Nigerian Pidgin", "yo": "Yoruba"}
 LANG_PICKER = (
-    "👋 Welcome to Oja Link! / Kaabo si Oja Link!\n\n"
-    "Which language do you want to use?\nNa which language you wan use?\nEde wo ni e fe lo?\n\n"
+    "👋 Welcome to Oja Link! / Káàbọ̀ sí Ọjà Link!\n\n"
+    "Which language do you want to use?\nNa which language you wan use?\nÈdè wo ni ẹ fẹ́ lò?\n\n"
     "Tap one below — or just start typing and I’ll follow your language."
 )
 LANG_BUTTONS = InlineKeyboardMarkup([[
@@ -406,7 +406,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def language(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Choose your language / Yan ede re:", reply_markup=LANG_BUTTONS)
+    await update.message.reply_text("Choose your language / Ẹ yan èdè yín:", reply_markup=LANG_BUTTONS)
 
 
 async def on_language(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
