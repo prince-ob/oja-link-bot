@@ -359,36 +359,32 @@ FOOTER = ("\n\nCommands: /saved · /mylistings · /language · /help\n"
 
 WELCOME = {
     "en": (
-        "👋 <b>Welcome to Oja Link</b> — traders helping traders waste less and stay stocked.\n\n"
-        "If goods are sitting in your store because customers have not come, or you have sold out and the "
-        "restock trip will cost you time, transport and risk on the road, I link you with a trader nearby. "
-        "You can buy the goods outright, or sell them for the owner for an agreed share. "
-        "Less waste, less waka, and your customers meet goods available.\n\n"
+        "👋 <b>Welcome to Oja Link</b>: traders helping traders waste less and stay stocked.\n\n"
+        "Goods sitting in your store? Sold out, and the market trip will cost you time, money and risk? "
+        "I link you with a trader nearby. Buy the goods outright, or sell them for the owner for a share.\n\n"
         "Just tell me:\n"
         "• <b>I have</b> … (e.g. “I get 10 bags of rice for Mile 12”)\n"
         "• <b>I need</b> … (e.g. “I need 50 tubers of yam near Ikorodu”)\n"
-        "• <b>Power don cut</b> and your frozen stock is at risk — I’ll run a rescue sale"
+        "• <b>Power don cut</b> and your frozen stock is at risk: I’ll run a rescue sale"
     ),
     "pcm": (
-        "👋 <b>Welcome to Oja Link</b> — traders dey help traders make waste reduce and goods always dey.\n\n"
-        "If goods dey your store and customers never come, or you don sell finish and to go market go cost you "
-        "time, transport and risk for road, I go link you with trader wey dey near you. You fit buy the goods "
-        "finish, or sell am for the owner collect your share. Waste go reduce, waka go reduce, and your "
-        "customers go always meet goods.\n\n"
+        "👋 <b>Welcome to Oja Link</b>: traders dey help traders, make waste reduce and goods always dey.\n\n"
+        "Goods dey your store, customers never come? You don sell finish, and to go market go cost you time, "
+        "money and risk for road? I go link you with trader wey dey near you. Buy the goods finish, or sell am "
+        "for the owner collect your share.\n\n"
         "Just tell me:\n"
         "• <b>I get</b> … (e.g. “I get 10 bags of rice for Mile 12”)\n"
         "• <b>I need</b> … (e.g. “I need 50 tubers of yam near Ikorodu”)\n"
-        "• <b>Power don cut</b> and your frozen stock dey for risk — I go run rescue sale"
+        "• <b>Power don cut</b> and your frozen stock dey for risk: I go run rescue sale"
     ),
     "yo": (
-        "👋 <b>Kaabo si Oja Link</b> — awon onisowo n ran ara won lowo lati din idanu ku ki oja si wa ni ipese.\n\n"
-        "Ti oja ba wa ni ile itaja re ti onibara ko ti wa, tabi ti o ti ta tan ti irin ajo lati ra miran yoo gba "
-        "akoko, owo irinna ati ewu loju ona, mo so o po mo onisowo ti o sunmo. E le ra oja naa patapata, tabi ki "
-        "o ta a fun olowo re fun ipin ti e gba. Idanu dinku, irin ajo dinku, awon onibara re yoo ba oja ni ipese.\n\n"
+        "👋 <b>Kaabo si Oja Link</b>: awon onisowo n ran ara won lowo.\n\n"
+        "Oja wa ni ile itaja re ti onibara ko wa? O ti ta tan, ti irin ajo si oja yoo gba akoko, owo ati ewu? "
+        "Mo so o po mo onisowo ti o sunmo. E le ra oja naa patapata, tabi ki o ta a fun olowo re fun ipin.\n\n"
         "So fun mi:\n"
         "• <b>Mo ni</b> … (e.g. “Mo ni apo iresi mewa ni Mile 12”)\n"
         "• <b>Mo nilo</b> … (e.g. “Mo nilo isu aadota ni Ikorodu”)\n"
-        "• <b>Ina ti lo</b> ti oja tutu re wa ninu ewu — ma se rescue sale"
+        "• <b>Ina ti lo</b> ti oja tutu re wa ninu ewu: ma se rescue sale"
     ),
 }
 LANG_NAMES = {"en": "English", "pcm": "Nigerian Pidgin", "yo": "Yoruba"}
