@@ -225,6 +225,9 @@ async def run_tool(name, args, update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if buyer_max >= seller_min:
             mid = round(((buyer_max + seller_min) / 2) / 100) * 100
             mid = min(max(mid, seller_min), buyer_max)
+            asking = row["price_ngn"]
+            if row["type"] == "surplus" and asking is not None:
+                mid = min(mid, asking)  # a buyer never pays more than the posted price
             return {"result": "overlap", "proposed_price_ngn": mid,
                     "note": "Propose this price per unit to both traders. Nothing is final until both say yes."}
         return {"result": "gap", "gap_ngn": round(seller_min - buyer_max),
