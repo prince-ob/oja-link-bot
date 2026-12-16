@@ -493,10 +493,68 @@ async def on_photo(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await send_reply(update, reply)
 
 
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODELS = [m.strip() for m in os.environ.get(
+    "GEMINI_MODEL", "gemini-3.8-flash,gemini-3.5-flash,gemini-3-flash-preview").split(",") if m.strip()]
+TRANSCRIBE_PROMPT = (
+    "Transcribe this voice note from a Lagos food trader exactly as spoken. The speaker may use English, "
+    "Nigerian Pidgin, Yoruba, or a mix. Keep their language: do not translate. Write Yoruba in standard "
+    "orthography with tone marks, and Pidgin as it is normally written. Write numbers and prices as digits "
+    "(e.g. 10 bags, 75000). Return only the transcript. If no speech can be heard, return exactly: [NO SPEECH]"
+)
+VOICE_FALLBACK = ("🎙️ Sorry, I couldn't hear that voice note clearly. Please try again, "
+                  "or type your message – even a short one like “I get 5 bags garri for Oyingbo”.")
+
+
+async def transcribe(audio: bytes, mime: str):
+    """Voice note -> text with the Gemini API. Returns None if it fails."""
+    import httpx
+    body = {"contents": [{"parts": [
+        {"text": TRANSCRIBE_PROMPT},
+        {"inline_data": {"mime_type": mime, "data": base64.b64encode(audio).decode()}},
+    ]}], "generationConfig": {"temperature": 0}}
+    async with httpx.AsyncClient(timeout=60) as http:
+        for model in GEMINI_MODELS:
+            r = await http.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": GEMINI_API_KEY}, json=body)
+            if r.status_code == 404:  # model name not available: try the next one
+                log.warning("gemini model %s not found", model)
+                continue
+            r.raise_for_status()
+            parts = r.json()["candidates"][0]["content"]["parts"]
+            text = "".join(p.get("text", "") for p in parts).strip()
+            log.info("transcribed with %s: %s", model, text[:200])
+            return None if (not text or "[NO SPEECH]" in text) else text
+    return None
+
+
 async def on_voice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "🎙️ Voice notes are coming soon to Oja Link (English, Pidgin and Yoruba). "
-        "For now, please type your message – even a short one like “I get 5 bags garri for Oyingbo”.")
+    if not GEMINI_API_KEY:
+        await update.message.reply_text(
+            "🎙️ Voice notes are coming soon to Oja Link (English, Pidgin and Yoruba). "
+            "For now, please type your message – even a short one like “I get 5 bags garri for Oyingbo”.")
+        return
+    await ctx.bot.send_chat_action(update.effective_chat.id, ChatAction.TYPING)
+    media = update.message.voice or update.message.audio
+    try:
+        f = await media.get_file()
+        audio = bytes(await f.download_as_bytearray())
+        text = await transcribe(audio, getattr(media, "mime_type", None) or "audio/ogg")
+    except Exception:  # noqa: BLE001
+        log.exception("voice transcription failed")
+        text = None
+    if not text:
+        await update.message.reply_text(VOICE_FALLBACK)
+        return
+    await update.message.reply_text(f"🎙️ I heard: “{text}”")
+    await ctx.bot.send_chat_action(update.effective_chat.id, ChatAction.TYPING)
+    try:
+        reply = await ask_model(update, ctx, text)
+    except Exception:  # noqa: BLE001
+        log.exception("model call failed")
+        reply = "Sorry, Oja Link is having a network problem. Please try again in a minute."
+    await send_reply(update, reply)
 
 
 async def on_connection(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
