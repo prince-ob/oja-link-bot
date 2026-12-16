@@ -501,7 +501,9 @@ TRANSCRIBE_PROMPT = (
     "Transcribe this voice note from a Lagos food trader exactly as spoken. The speaker may use English, "
     "Nigerian Pidgin, Yoruba, or a mix. Keep their language: do not translate. Write Yoruba in standard "
     "orthography with tone marks, and Pidgin as it is normally written. Write numbers and prices as digits "
-    "(e.g. 10 bags, 75000). Return only the transcript. If no speech can be heard, return exactly: [NO SPEECH]"
+    "(e.g. 10 bags, 75000). Lagos market and area names are common and must be spelled correctly, e.g. "
+    "Mile 12, Oyingbo, Daleko, Mushin, Ile-Epo, Ikorodu, Ikotun, Egbeda, Agege, Kosofe, Ajah, Lekki, Ojodu, Orile, "
+    "Ikeja, Yaba, Iju-Ishaga (so 'May 12' or 'mile twelve' means Mile 12). Return only the transcript. If no speech can be heard, return exactly: [NO SPEECH]"
 )
 VOICE_FALLBACK = ("🎙️ Sorry, I couldn't hear that voice note clearly. Please try again, "
                   "or type your message – even a short one like “I get 5 bags garri for Oyingbo”.")
