@@ -28,6 +28,7 @@ import store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ojalink")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # its request lines include the bot token
 
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
 STACK_MODEL = os.environ.get("ADAPTION_STACK", "stack/gemma-4-31b-it-1")
@@ -495,7 +496,7 @@ async def on_photo(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_MODELS = [m.strip() for m in os.environ.get(
-    "GEMINI_MODEL", "gemini-3.8-flash,gemini-3.5-flash,gemini-3-flash-preview").split(",") if m.strip()]
+    "GEMINI_MODEL", "gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.8-flash").split(",") if m.strip()]
 TRANSCRIBE_PROMPT = (
     "Transcribe this voice note from a Lagos food trader exactly as spoken. The speaker may use English, "
     "Nigerian Pidgin, Yoruba, or a mix. Keep their language: do not translate. Write Yoruba in standard "
@@ -513,17 +514,20 @@ async def transcribe(audio: bytes, mime: str):
         {"text": TRANSCRIBE_PROMPT},
         {"inline_data": {"mime_type": mime, "data": base64.b64encode(audio).decode()}},
     ]}], "generationConfig": {"temperature": 0}}
-    async with httpx.AsyncClient(timeout=60) as http:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(35, connect=10)) as http:
         for model in GEMINI_MODELS:
-            r = await http.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": GEMINI_API_KEY}, json=body)
-            if r.status_code == 404:  # model name not available: try the next one
-                log.warning("gemini model %s not found", model)
+            try:
+                r = await http.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": GEMINI_API_KEY}, json=body)
+            except httpx.TimeoutException:
+                log.warning("gemini model %s timed out", model)
                 continue
-            r.raise_for_status()
+            if r.status_code >= 400:  # model missing, busy or refused: try the next one
+                log.warning("gemini model %s returned %s: %s", model, r.status_code, r.text[:300])
+                continue
             parts = r.json()["candidates"][0]["content"]["parts"]
-            text = "".join(p.get("text", "") for p in parts).strip()
+            text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
             log.info("transcribed with %s: %s", model, text[:200])
             return None if (not text or "[NO SPEECH]" in text) else text
     return None
